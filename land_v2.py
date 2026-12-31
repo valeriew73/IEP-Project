@@ -752,11 +752,15 @@ def render(scene,path,labels):
     print(f"Saved {count} frames at {FPS} fps to {path}")
 
 def package():
-    path=ROOT/'Land_v2_Jade_Breath.zip'
+    path=ROOT/'Jade_Undertow.zip'
     with zipfile.ZipFile(path,'x',compression=zipfile.ZIP_DEFLATED) as z:
-        for name in ('land_v2.py','cma_typhoons.py','Play.cmd','Export.cmd',
+        for name in ('land_v2.py','cma_typhoons.py','Play.cmd','Export.cmd','Music.cmd',
+                     'play.py','typhoon_music.py','music_player.py','score_cache.py',
                      'requirements.txt','README.txt'):
-            z.write(ROOT/name, 'Land_v2_Jade_Breath/'+name)
+            z.write(ROOT/name, 'Jade_Undertow/'+name)
+        for file in (ROOT/'ready').glob('*'):
+            if file.is_file() and file.suffix in ('.flac','.json','.csv'):
+                z.write(file,'Jade_Undertow/ready/'+file.name)
     print('Created',path)
 
 def check(scene):

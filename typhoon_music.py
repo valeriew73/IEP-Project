@@ -1,4 +1,4 @@
-"""Jade Breath | score derived from the same CMA data and clock as land_v2.
+"""Undertow | score derived from the same CMA data and clock as land_v2.
 Use --help for the player, WAV, cue sheet and export options.
 No audio samples, preset sequences, external music, or network access.
 """
@@ -6,6 +6,7 @@ import argparse
 import csv
 import math
 import subprocess
+import sys
 import tempfile
 import wave
 from pathlib import Path
@@ -15,16 +16,16 @@ import land_v2 as film
 
 # Musical choices. The observations control the notes, onset times and dynamics.
 SR = 48000                       # 1,000 audio samples per 48 fps video frame
-AIR = .91                        # glass grains
-CLOUD = 0.82                     # sustained, moving overtones
+AIR = .89                        # gusts, rattles and suspended wire
+CLOUD = 0.95                     # sustained, moving overtones
 LOW = 1.0                        # pressure bass
 PULSE = 1.0                      # track-speed percussion
 IMPACT = .87                     # grade 4 / peak wind / optional shoreline
 MEMORY_DAYS = 17.0               # match the visual wake
 PAN_WIDTH = 0.82
-DRIVE = 1.60                     # fixed across all four scenes
-ROOT_HZ = 73.4162                # D2
-SCALE = np.array([0, 2, 3, 5, 7, 10, 12, 14, 15, 17, 19, 22, 24])
+DRIVE = 1.43                     # fixed across all four scenes
+ROOT_HZ = 65.4064                # C2
+
 TAU = math.tau
 NAMES = ('cloud', 'pulse', 'grains', 'impact')
 
@@ -54,7 +55,7 @@ def elapsed(n):
 
 
 def phasor(freq):
-    return np.cumsum(freq, dtype='d')*(TAU/SR)
+    return (np.cumsum(freq, dtype='d')*(TAU/SR)).astype('f')
 
 
 def controls(tr):
@@ -80,8 +81,8 @@ def controls(tr):
     grade = (tr.strength-1.)/5.
     # A storm's initial latitude and longitude select its register and timbre.
     origin = raw['points'][0]
-    index = np.clip(np.floor((lat-3.)/3.6)+int(origin['lon']*10)%3,0,len(SCALE)-1).astype(int)
-    notes = ROOT_HZ*2**(SCALE[index]/12)
+    register = (int(origin["lon"]*10)%5)*.39
+    notes = ROOT_HZ*2**((7.6+.184*lat+register)/12.)
     return lat,lon,pressure,speed,wind,depth,rise,pan,pace,grade,notes
 
 
@@ -109,47 +110,65 @@ def voice(scene, tr, parts, marks, contacts):
     seed = int(film.cma.TRACKS[tr.key]['times'][0]) ^ int(lon[0]*1000) ^ int(lat[0]*10000)
     rng = np.random.default_rng(seed)
     w,g,d,r,p = map(smooth,(wind,grade,depth,rise,pan))
-    attack = ramp(t/min(.22,.18*length+.001))
-    tail = decay_after(3.2)
-    voiced = attack*tail
-    # Keep the cloud anchored while the glass notes trace changes in latitude.
-    pitch = notes[0]*(1+.009*r+.006*g)
-    motion = phasor(smooth(.26+.34*grade+.21*pace))
-    rate = 1.03+1.48*pace+.75*wind+.54*rise
+    # A number of simultaneous voices increases the roughness of each voice,
+    # only during the actual overlap. Ease the edges to avoid audio clicks.
+    pile = np.zeros(len(sec),'f')
+    for other in scene.tracks:
+        if other is tr or other.stop<=tr.start or other.start>=tr.stop:
+            continue
+        pile += ramp((tr.sec-other.start)/.11)*ramp((other.stop-tr.sec)/.18)
+    crowd = smooth(np.minimum(1,pile/2.6))
+    # Storm-specific turbulent detail comes from the first observation.
+    raw = film.cma.TRACKS[tr.key]
+    seed = int(raw['times'][0]) ^ int(raw['points'][0]['lon']*1000) ^ int(raw['points'][0]['lat']*10000)
+    rng = np.random.default_rng(seed)
+    signature = (int(raw['points'][0]['lon']*10)%23)/23.
+    gate = ramp(t/min(.15,.18*length+.001))
+    wake = gate*decay_after(2.65)
+    active = gate*decay_after(.38)
+    stress = np.minimum(1., .44*w+.36*g+.31*r+.32*crowd)
+    # Irregular cardiac motion comes from historical track speed, intensity,
+    # pressure fall and the arrival of other storms, not a metronome.
+    rate = .86+1.24*pace+.84*wind+.63*rise+.36*np.minimum(pile,2)
     beat = phasor(smooth(rate))
-    pump = (.5+.5*np.cos(beat))**3
-    # Falling central pressure deepens the bass. The 2nd and 3rd harmonics
-    # keep its contour audible on laptop speakers.
-    sub = phasor(ROOT_HZ*2.**(-d))
-    body = np.sin(sub)+.48*np.sin(2*sub)+(.15+.24*g)*np.sin(3*sub+.17)
-    bass = LOW*(.022+.117*w+.044*g)*(.54+.46*pump)*body
-    bass *= attack*decay_after(1.56)
-    stereo(parts['cloud'],first,bass,p*.25)
-    # Each cloud is a pair of slowly beating oscillators. The frequency
-    # difference increases during rapid intensification. No outside samples.
-    phi = phasor(pitch*2.)
-    drift = phasor(.23+1.15*r+.95*g)
-    signature = (int(lon[0]*10)%11)/11
-    depth_fm = .08+.30*g+.36*r+.08*signature
-    bow = (.68*np.sin(phi+depth_fm*np.sin(phi*2+.1*np.sin(motion)))
-           +.27*np.sin(phi*1.5+drift)+.18*np.sin(phi*2.003-.5*drift))
-    haze = .56*np.sin(phi-drift)+.26*np.sin(phi*3.001+.42*np.sin(motion))
-    shape = CLOUD*voiced*(.014+.037*g+.031*w)*(.74+.26*np.sin(motion))
-    shape *= .28+.72*(1-ramp((t-length)/.46))
-    stereo(parts['cloud'],first,shape*bow,p+.09*np.sin(motion))
-    stereo(parts['cloud'],first,shape*haze,p-.19*np.sin(motion))
-    # Wind is a moving band of synthesized noise, never a recording.
-    def current(stride):
+    pump = (.5+.5*np.cos(beat))**4
+    spiral = phasor(smooth(.23+.28*grade+.24*pace))
+    # The fundamental dives from about 65 Hz to 35 Hz. Its upper harmonics
+    # keep the pressure change audible on smaller speakers.
+    sub = phasor(ROOT_HZ*(1.-.47*d))
+    driver = np.sin(sub+.11*np.sin(spiral))+.47*np.sin(2*sub)+.21*np.sin(3*sub)
+    pressure_tone = np.tanh((1.06+1.8*stress)*driver)
+    bass = LOW*(.051+.113*w+.043*g)*(.60+.40*pump)*pressure_tone
+    stereo(parts['cloud'],first,active*bass,p*.23)
+    # Friction between closely spaced oscillators, moving towards a tritone.
+    # A sustained metallic tone swells as its separation from its twin changes.
+    carrier = phasor(smooth(notes)*(.995+.009*signature))
+    shear = phasor(.74+2.4*g+3.5*r+4.1*crowd+.38*np.sin(spiral))
+    bow = np.sin(carrier+.48*np.sin(2.014*carrier)+.33*np.sin(spiral))
+    twin = np.sin(carrier+shear+.71*stress*np.sin(3.037*carrier))
+    torn = np.sin(1.4142*carrier+(.45+stress)*np.sin(2.817*carrier))
+    rub = np.tanh((1.+stress)*(bow+.74*twin+.55*stress*torn))
+    breath = (.68+.19*np.sin(spiral)+.13*np.sin(1.73*spiral+.6))
+    gain = CLOUD*wake*breath*(.035+.076*g+.052*r+.032*crowd)
+    stereo(parts['cloud'],first,gain*rub,p+.1*np.sin(spiral))
+    stereo(parts['cloud'],first,gain*(.42*torn-.21*twin),p-.16*np.sin(spiral))
+    # Filtered gusts and bowed wire. The wire rises against the
+    # descending pressure tone and frays as intensity increases.
+    def gust(stride):
         knots = np.arange(0,n+stride,stride)
         return np.interp(np.arange(n),knots,rng.standard_normal(len(knots))).astype('f')
-    air = (.55*current(31)+.25*current(10)+.14*current(4))
-    air *= voiced*(.002+.013*w+.011*r)*(.72+.28*np.sin(motion+.7))
-    stereo(parts['cloud'],first,air,p+.17*np.sin(motion))
-    # Use only active time for new pulses, grains and accents.
-    def event(kind, at, idx):
+    gusts = .65*gust(48)+.38*gust(13)+.14*gust(5)
+    air = (gusts*(.013+.026*g+.046*stress)*(.72+.28*np.sin(spiral+.6)))
+    wire = phasor((3.6+signature)*smooth(notes)*(1+.17*r+.11*d))
+    scrape = np.sin(wire+.55*np.sin(wire*1.408)+.18*gusts)
+    scrape += .74*np.sin(wire*1.038+shear)
+    scrape *= (.0015+.012*stress+.020*r+.009*crowd)*(.66+.34*np.sin(spiral*.75))
+    stereo(parts['grains'],first,AIR*wake*(air+scrape),p+.14*np.cos(spiral))
+
+    def event(kind, at, j):
         marks.append((at,film.stamp(scene.clock.at(at)).isoformat(),tr.key,tr.name,kind,
-                      int(tr.g[idx]),float(tr.wind[idx]),float(pressure[idx]),
-                      float(lat[idx]),float(lon[idx]),float(speed[idx])))
+                      int(tr.g[j]),float(tr.wind[j]),float(pressure[j]),
+                      float(lat[j]),float(lon[j]),float(speed[j])))
     event('entry',tr.start,0)
     event('exit',tr.stop,-1)
     def pulses(hz):
@@ -157,83 +176,83 @@ def voice(scene, tr, parts, marks, contacts):
         return np.interp(np.arange(.0,cycles[-1],1.),cycles,sec)
     def idx(u):
         return min(len(sec)-1,int(np.searchsorted(sec,u)))
-    # Pulse spacing follows translation speed and growth. The softer answering
-    # note is tied to this storm's period and separated in the stereo field.
+
+    # Short blows with a dry second stroke, closer together as speed rises.
     for u in pulses(rate):
         j = idx(u)
         k,m = grade[j],wind[j]
         a = int(round((tr.start+u)*SR))
-        dur = .19+.16*m
+        dur = .22+.10*m
         z = elapsed(int(SR*dur))
-        f = ROOT_HZ*2**(-depth[j])
-        ph = TAU*(z*f+.98*(1-np.exp(-z*35)))
-        env = ramp(z/.003)*np.exp(-z*(19.-7*m))*(1-ramp(z/dur))
-        sound = (np.sin(ph)+.41*np.sin(2*ph)+.19*np.sin(3*ph))*env
-        amp = PULSE*(.059+.127*m+.068*k)
-        stereo(parts['pulse'],a,amp*sound,pan[j]*.5)
-        # A short resonant string above each pulse. Pitch comes from latitude.
-        tone = TAU*notes[j]*z*(2 if k<.7 else 3)
-        wire = np.sin(tone+.68*np.sin(2.01*tone))+.36*np.sin(2.002*tone)
-        edge = ramp(z/.0016)*np.exp(-z*24.)*(1-ramp(z/dur))
-        stereo(parts['pulse'],a,amp*.37*wire*edge,pan[j])
-        delay = .235/rate[j]
+        f = ROOT_HZ*(1.03-.37*depth[j])
+        ph = TAU*(z*f+1.34*(1-np.exp(-z*37)))
+        env = ramp(z/.002)*np.exp(-z*(18.-6*m))*(1-ramp(z/dur))
+        hard = np.sin(ph)+.24*np.sin(2.68*ph)+.16*np.sin(4.15*ph)
+        sound = np.tanh((1.47+1.15*k)*hard)*env
+        amp = PULSE*(.077+.10*m+.064*k)
+        stereo(parts['pulse'],a,amp*sound,pan[j]*.54)
+        delay = (.265-.075*rise[j])/rate[j]
         if u+delay<length:
+            tap = np.sin(1.43*ph+.74*np.sin(ph*3.12))*env*np.exp(-z*9)
             stereo(parts['pulse'],a+round(SR*delay),
-                   (.15+.24*rise[j])*amp*sound[::2],pan[j]*.75)
-    # The position of each grain is inferred from integrated activity, not a
-    # fixed sequencer grid. High wind shortens grains and increases density.
-    for u in pulses(4.4+7.2*wind+3.*rise+2.2*pace):
+                   (.45+.41*rise[j])*amp*tap,pan[j]*.82)
+
+    # Loose grains become torn, irregular metallic rattles under high strain.
+    for u in pulses(2.6+12.2*wind+5.*rise+3.1*pace+2.4*np.minimum(2,pile)):
         j = idx(u)
         k = grade[j]
-        z = elapsed(int(SR*(.21+.21*(1-k)+.11*rng.random())))
-        f = notes[j]*(3,4,6,8)[(int(pressure[j])+int(10*lat[j]))%4]
-        f *= 1+.002*rng.standard_normal()
-        env = ramp(z/(.003+.018*rng.random()))*np.exp(-z*(11+8*k))*(1-ramp(z/(len(z)/SR)))
+        z = elapsed(int(SR*(.042+.117*(1-k)+.091*rng.random())))
+        f = notes[j]*(2.31+1.4*rng.random()+1.23*rise[j])
         ph = TAU*f*z
-        particle = np.sin(ph+.13*np.sin(2.51*ph))+.29*np.sin(2.006*ph)
-        amp = AIR*(.016+.030*k+.012*rise[j])*(.45+.55*rng.random())
-        offset = round(SR*(tr.start+u))
-        stereo(parts['grains'],offset,particle*env*amp,
-               pan[j]+rng.uniform(-.38,.38))
+        env = ramp(z/(.0009+.008*rng.random()))*np.exp(-z*(17+23*k))
+        env *= 1-ramp(z/(len(z)/SR))
+        hiss = rng.standard_normal(len(z)).astype('f')
+        crackle = np.convolve(hiss,np.ones(8,'f')*.354,mode='same')
+        particle = .53*np.sin(ph+(1.5+k)*np.sin(1.41*ph))+.48*crackle
+        amp = AIR*(.008+.059*k+.033*rise[j])*(.26+.74*rng.random())
+        stereo(parts['grains'],round(SR*(tr.start+u)),particle*env*amp,
+               pan[j]+rng.uniform(-.43,.43))
+
     observed = np.flatnonzero((tr.g[1:]>=4)&(tr.g[:-1]<4))+1
-    hits = [(int(j),'grade 4',.45) for j in observed]
-    # Use the first maximum over the true tropical lifetime. No invented peak
-    # at a clip boundary if the strongest observation falls outside the scene.
-    points = [pt for pt in film.cma.TRACKS[tr.key]['points'] if 1<=pt['grade']<=6]
+    hits = [(int(j),'grade 4',.47) for j in observed]
+    points = [pt for pt in raw['points'] if 1<=pt['grade']<=6]
     peak = max(points,key=lambda pt:pt['wind_ms'])
     when = film.day(peak['time_utc'])
     if tr.days[0]-1e-8 <= when <= tr.days[-1]+1e-8:
-        j = int(np.argmin(abs(tr.days-when)))
-        hits.append((j,'peak wind',.91))
+        hits.append((int(np.argmin(abs(tr.days-when))),'peak wind',1.))
     for j in contacts:
-        hits.append((j,'coast (map)',1.18))
+        hits.append((j,'coast (map)',1.08))
     previous = -1.
-    for j,kind,scale in sorted(hits):
+    # The most intense event leads when a grade change and peak coincide.
+    for j,kind,scale in sorted(hits,key=lambda h:(h[0],-h[2])):
         at = float(tr.sec[j])
         event(kind,at,j)
-        k = float(.6*wind[j]+.4*grade[j])
-        # Close contacts on the same track share a resonance.
-        scale *= .32+.68*ramp((at-previous)/.36)
+        k = float(.60*wind[j]+.40*grade[j])
+        scale *= .18+.82*ramp((at-previous)/.36)
         previous = at
         a = round(at*SR)
-        dur = .64+.87*k
+        dur = .82+1.13*k
         z = elapsed(int(SR*dur))
-        low = ROOT_HZ*(1-.51*depth[j])
-        ph = TAU*(low*z+1.85*(1-np.exp(-z*31)))
-        boom = np.sin(ph)+.51*np.sin(2*ph)+.19*np.sin(3*ph)
-        # Short, coloured fracture sound from smoothed data-seeded noise.
+        low = ROOT_HZ*(1-.46*depth[j])
+        ph = TAU*(low*z+2.5*(1-np.exp(-z*24)))
+        boom = np.tanh(1.65*np.sin(ph)+.5*np.sin(2.07*ph))
+        # An impact opens into an inharmonic, slowly buckling resonance.
+        slope = 1.-.096*ramp(z/.8)
+        sheet = ph*(2.62+.21*signature)*slope
+        metal = np.sin(sheet+.57*np.sin(3.05*sheet))+.78*np.sin(1.065*sheet)
+        metal += .43*np.sin(1.414*sheet+.81*np.sin(2.381*sheet))
         noise = rng.standard_normal(len(z)).astype('f')
-        crack = np.convolve(noise,np.ones(11,'f')/3.32,mode='same')
-        metal = np.sin(2.81*ph)+.54*np.sin(4.13*ph)+.35*np.sin(6.74*ph)
-        hit = boom*np.exp(-z*5)+.29*metal*np.exp(-z*10)+.24*crack*np.exp(-z*23)
-        hit *= ramp(z/.0025)*(1-ramp(z/dur))
-        stereo(parts['impact'],a,IMPACT*scale*(.17+.25*k)*hit,pan[j]*.56)
-        # Brief intake of breath immediately before a measured accent.
-        pre = min(a,int(.11*SR))
+        crack = np.convolve(noise,np.ones(17,'f')/4.124,mode='same')
+        hit = boom*np.exp(-z*4.4)+.27*metal*np.exp(-z*3.4)+.37*crack*np.exp(-z*11)
+        hit *= ramp(z/.002)*(1-ramp(z/dur))
+        stereo(parts['impact'],a,IMPACT*scale*(.18+.265*k)*hit,pan[j]*.59)
+        # Brief loss of air ahead of an accent. It ends at the measured event.
+        pre = min(a,int((.105+.093*k)*SR))
         if pre>1:
             z = np.linspace(0.,1.,pre)
-            duck = 1.-.62*scale*np.sin(z*math.pi*.76)**2
+            duck = 1.-.84*scale*ramp(z/.88)
             parts['duck'][a-pre:a] = np.minimum(parts['duck'][a-pre:a],duck)
+
 
 
 def compose(scene, coast=False, progress=True):
@@ -308,7 +327,7 @@ def mux(video, music, out, scene):
 
 
 def main():
-    cli = argparse.ArgumentParser(description='Jade Breath | CMA sonification')
+    cli = argparse.ArgumentParser(description='Undertow | CMA sonification')
     cli.add_argument('--scene',choices=film.SCENES,default='1')
     cli.add_argument('--coast',action='store_true',help='Add map-derived shore accents')
     cli.add_argument('--stems',action='store_true',help='Write four aligned pre-master WAV tracks')
@@ -320,11 +339,11 @@ def main():
     action.add_argument('--mux',type=Path,metavar='JADE.mp4',help='Reuse a matching silent 48 fps export')
     args=cli.parse_args()
     scene=film.Scene(args.scene)
-    if args.play:
+    if args.play or (len(sys.argv)==1 and sys.platform=='win32'):
         from music_player import play
         play(scene,args.coast,args.labels)
         return
-    prefix='Jade_'+args.scene+('_coast' if args.coast else '')
+    prefix='Undertow_'+args.scene+('_coast' if args.coast else '')
     directory=args.out or Path(prefix)
     if not args.out:
         i=1
