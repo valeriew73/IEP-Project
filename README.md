@@ -1,79 +1,257 @@
-# The Land Remembers · 大地的记忆
+# The Land Remembers
 
-一片土地来不及恢复，下一场风暴就来了。先看场景 2，观察福建沿海在 2016 年 9 月中旬和下旬两次变色。第一场留下浅棕色，第二场的亮边扫过后，同一地带会出现深栗色。
+**Jade Breath** visualizes typhoons over the western North Pacific and South China Sea. **Undertow** turns those same storm tracks into a synchronized electronic score. What happens when another storm arrives before the coast has recovered?
 
-## 运行
+Watch the sea and land after a storm passes. Its light trail fades over the water while the brown marks on land persist. Listen for the independent pulses of approaching storms. When their lifetimes overlap, the sound grows rougher and the space between beats narrows.
 
-先完整解压缩，打开包含 main.py 的文件夹，在这个文件夹的终端里执行以下两行。建议使用带 Tk 的 Python 3.11 或 3.12。首次安装依赖需要联网，之后可以离线播放。
+[Run sound and visuals together](#run-sound-and-visuals-together) · [Scenes and controls](#scenes-and-controls) · [Export for OBS](#export-for-obs) · [File guide](#file-guide) · [Sonification](#sonification) · [Troubleshooting](#troubleshooting)
+
+## Run sound and visuals together
+
+**On Windows, run [play.py](play.py) once.** It builds the score, opens the animation window and starts both together. Starting a separate WAV player or a second animation window creates two independent clocks.
+
+For a quick start from the project folder with Python and Tk installed, run these two commands.
 
 ```bash
 python -m pip install -r requirements.txt
-python main.py 2
+python play.py
 ```
 
-Windows 如使用 py 启动器，可把两行里的 python 都换成 py。macOS 可用 python3。需要独立虚拟环境时请先创建并激活。遇到 tkinter 或 init.tcl 错误，请先用 python -m tkinter 测试，修复 Python 的 Tcl/Tk 组件后再运行。在 Linux 上可安装对应 Python 版本的 python3-tk。
+The default run builds all 3 minutes 52 seconds of audio before the window appears. For a faster first test, use `python typhoon_music.py --scene 2 --play --labels` in place of the second command.
 
-## 四个独立场景
+For a presentation on any platform, [render one MP4 with embedded sound](#export-for-obs). This is also the playback route for macOS and Linux, since the live audio player uses Windows `waveOut`.
 
-直接运行 python main.py 从完整历史开始。按数字切换并从所选片段开头播放。每段都有自己的固定视角和速度，切换片段会重置陆地记忆。片段只积累起始时刻之后的冲击，适合单独测试。
+### 1. Set up the project
 
-| 按键 | 日期（UTC，包含末日） | 内容 | 每秒推进 |
-|---|---|---|---|
-| 1 | 2015.01.01 至 2025.12.31 | 西北太平洋、南海与中国东南沿海全景 | 12 天 |
-| 2 | 2016.09.10 至 10.05 | 莫兰蒂、鲇鱼接连影响福建，留意台湾与福建的颜色变化 | 1 天 |
-| 3 | 2024.09.01 至 09.12 | 摩羯经过菲律宾、南海、海南和越南 | 0.65 天 |
-| 4 | 2024.11.03 至 11.21 | 11 月 12 日可见银杏、万宜和天兔同时活动 | 1 天 |
+Extract the entire archive or clone the repository. Open the folder containing `play.py` and `requirements.txt`. Use Python 3.10 or newer with Tk for the live window. Python 3.11 or 3.12 is a good starting point.
 
-- 空格暂停或继续，R 从头播放，结束时停在最后一帧。
-- 左右方向键在全景中前后跳 30 天，其他片段跳 1 天。暂停后仍可跳转。
-- H 隐藏或恢复日期、时间轴、风暴名、风速和计数。F 切换全屏，Esc 退出。
-- OBS 可用“窗口采集”选择 The Land Remembers。画面内部按 1280 × 720 生成，窗口会按比例缩放。按 1 或 R 可重新开始，方便配乐对齐。程序不录制、不包含音轨。
-- 全景约 5 分 35 秒。开头约 7 秒没有风暴，安静期也按同样速度播放。计数 IN VIEW 只统计所选样本中中心位于画面内且处在有效热带阶段的风暴。
-- 如需配乐，场景中的播放秒数等于从起点起算的 UTC 天数除以该场景速度。重播时使用同样的时间比例。
+Run these commands **in a terminal** from that folder. Use your project's Python interpreter throughout.
 
-## 从哪里改
+```bash
+python -m pip install -r requirements.txt
+python -m tkinter
+```
 
-打开 settings.py，修改并保存，然后重新启动。建议先一次只改一个值。
+The second command opens a small test window. Close it before continuing. The dependencies are NumPy for numerical processing and synthesis, Pillow for image generation, and imageio-ffmpeg for video and audio encoding. Both storm datasets are embedded locally.
 
-| 参数 | 默认 | 作用 |
-|---|---|---|
-| START_SCENE | "1" | 默认片段，可改成 "2" |
-| SCENES | 四组日期、速度和地图 | 结束日期不含当天。速度越小，播放越慢。保持整个历史段等速。 |
-| RECOVERY_DAYS | 240 | 受损数值减半所需的历史天数。增加会让同一片土地更难恢复。 |
-| SPREAD_DAYS | 4 | 一圈波纹扩散的历史天数。全景中想让亮边更容易看清，可以改成 7。 |
-| RADIUS_SCALE | 1 | 扩散半径倍率。试试 1.2。 |
-| DAMAGE_GAIN | 1 | 棕色累积量倍率。太暗可降为 0.8。 |
-| TRAIL_DAYS | 80 | 风暴结束后路径淡出的历史天数。 |
-| PARTICLES | 11000 | 每场风暴生成云带用的粒子数。 |
-| FPS_LIMIT | 30 | 帧率上限。较慢的设备可设为 20，历史时间比例不变。 |
+If PowerShell cannot find `python` and you installed Anaconda under your Windows user folder, use these commands for setup and playback.
 
-所有时长、速度和倍率均用正数。更换宽高后需要运行 python terrain.py 重建底图，建议保留 16:9。海岸数据仅覆盖原始取景区域附近，扩大地理范围需要补充对应海岸数据。
+```powershell
+$python = "$env:USERPROFILE\anaconda3\python.exe"
+& $python -m pip install -r requirements.txt
+& $python play.py
+```
 
-- main.py 管理窗口、时钟和键盘。
-- art.py 合成云带、风眼、轨迹和文字。改 vortex 可以调整旋转和云带色彩。
-- impact.py 负责检测陆地接触、火焰形状、同场去重、不同场叠加和恢复。改 shades 可调整由黄至深棕的色阶。
-- terrain.py 使用 coasts.json 生成陆地纹理与海水。已提供两张底图和对应遮罩，不必每次重建。
-- cma_super_typhoons_2015_2025.py 内嵌轨迹。无需另外下载数据。
+### 2. Start a synchronized session
 
-也可在同一目录编写自己的 Python 脚本，不用打开播放窗口。下面的例子返回 2016 年 9 月 29 日 00 UTC 的画面。
+Choose **one** of the following methods.
+
+**PyCharm on Windows**
+
+1. Open the extracted project folder with **File → Open**. Choose the Python interpreter where you installed the dependencies.
+2. Open `play.py`. For a short first run, set the three options at the top as shown below.
+3. Right-click `play.py` and choose **Run 'play'**. Wait for the console to finish scoring. The window titled **Undertow | Jade Breath** starts the sound and visualization together.
+4. Set `SCENE = 1` and run again for the full work.
 
 ```python
-from art import Scene
-scene = Scene("2")
-frame = scene.frame(19.0, hud=True)
-frame.save("frame.png")
+SCENE = 2
+SHOW_LABELS = True
+ADD_MAP_IMPACTS = False
 ```
 
-## 怎么读这幅作品
+The shipped defaults are scene 1, labels off and map impacts off. The default score draws its events from the CMA observations. Set `ADD_MAP_IMPACTS = True` to add a separate accent when the storm centre crosses onto the animation's land mask.
 
-时间跨度为 2015 至 2025 年，首尾均包含，共 11 个完整年份。沿用你们整理的 CMA 最佳路径数据，共 75 场在生命周期内达到过 CMA 强度代码 6（超强台风）的风暴，包含 3,409 条原始路径记录。保留入选风暴形成、增强、减弱时的 1 至 6 级热带阶段，0 和 9 级阶段不画云带，路径在此处断开。画面中会出现低于超强台风标准的瞬时风速。路径上的位置和风速按观测时间插值。样本包含未登陆中国的风暴。
+**Terminal on Windows**
 
-程序沿轨迹对简化海岸遮罩采样，中心进入陆地且风速达到 15 m/s 时产生波源，长距离过陆时沿途补充波源。波纹在陆地范围内扩散。每场风暴对每个像素只计最先到达的一次，同一地点由不同风暴造成的痕迹相加并逐渐衰减。接触时风速影响波纹半径和变色深度。岸线精度有限，可能遗漏小岛、擦岸和近海影响，也可能把附近岛屿绘成连续的陆地。
+Use the first command for the settings saved in `play.py`. The second command starts a 26-second labeled study without editing any files. Run them separately.
 
-云带、地表颜色、亮边、受影响范围与恢复速度都是艺术表达。棕色不代表观测到的植被变化或经济损失，亮边也不指实际火灾。接触时间不能当成官方登陆记录。等速时间轴保留了真实的疏密变化，未预设台风逐年增多，也未加入未来预测。
+```bash
+python play.py
+```
 
-数据来源沿用原模块中的中国气象局上海台风研究所 CMA 最佳路径资料 https://tcdata.typhoon.org.cn/ ，参见 Ying et al. (2014) 和 Lu et al. (2021)。简化陆地轮廓来自 Natural Earth 1:110m，通过 world-atlas v2 的 land-110m.json 取得。其余地形与纹理由程序合成。
+```bash
+python typhoon_music.py --scene 2 --play --labels
+```
 
-## Map credit
+This repository contains source code and data. It does not ship a `ready/` audio cache or `.cmd` launchers. **“Building the score” is expected before the window appears.** The full sequence can take several minutes to synthesize. Each live run builds a temporary WAV unless a compatible cache is supplied separately.
 
-Natural Earth, public domain. Regional geometry derived from https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json .
+### 3. Check synchronization
+
+For an audible and visible timing check, try the following on Windows.
+
+```bash
+python typhoon_music.py --scene 2 --play --labels --coast
+```
+
+Scene 2 advances one historical day per playback second. Follow the **MERANTI** label and listen for these cues. Times start when playback begins, after synthesis.
+
+| Playback time | What to watch and listen for |
+|---|---|
+| 1.25 s | Meranti reaches CMA grade 4. A brief dip in the surrounding sound makes room for a strike. |
+| 1.75 s | Malakas enters the scene. Its developing voice overlaps Meranti's. |
+| 3.50 s | Meranti reaches its recorded maximum of 75 m/s at 890 hPa on 13 September 2016 at 12:00 UTC. A heavy impact sounds while it is still offshore. |
+| About 4.78 s | The centre reaches the simplified coastline. The visual flash has an additional audio accent when `--coast` is enabled. |
+
+Press **Space** to pause, then **→** to move forward one second. The image updates while sound stays paused. Press **Space** again to hear the score resume from that position. A wind peak and a coastline crossing are separate events.
+
+## Scenes and controls
+
+Dates below are inclusive calendar dates in UTC. The code stores the following midnight as the exclusive end.
+
+| Scene | Dates | Runtime | What to look for |
+|---|---|---:|---|
+| 1 | 1 Jan 2015 – 31 Dec 2025 | 3 min 52 s | The full archive, with compressed inactive gaps |
+| 2 | 10 Sep – 5 Oct 2016 | 26 s | Meranti and Megi affect the same coast, with Malakas and Chaba also in view |
+| 3 | 1–12 Sep 2024 | 20 s | Yagi travels across the Philippines, South China Sea and mainland coast |
+| 4 | 3–21 Nov 2024 | 22 s | Yinxing, Toraji, Man-yi and Usagi overlap on 12 November |
+
+| Key in the synchronized window | Action |
+|---|---|
+| Space | Pause or resume. At the end, replay from the beginning. |
+| Left / Right | Seek by one playback second, including while paused |
+| R | Restart the current scene with sound |
+| H | Toggle storm names, observed grades, title and legend. The date stays visible. |
+| F | Toggle fullscreen |
+| Esc | Close the player |
+
+To change scenes, close the synchronized window and relaunch with a new `SCENE` or `--scene` value. The number-key shortcuts belong to the silent players.
+
+## Export for OBS
+
+To test the entire export process, render the labeled 2016 study with map accents. Use a new directory name each time you specify `--out`.
+
+```bash
+python typhoon_music.py --scene 2 --video --labels --coast --out screening
+```
+
+Open `screening/Undertow_2_coast.mp4`. The folder also contains the master WAV and a CSV cue sheet. For the full work with the default data-only score and a clean view, run the following.
+
+```bash
+python typhoon_music.py --scene 1 --video
+```
+
+The first default export goes to `Undertow_1/Undertow_1.mp4`. If the directory already exists, the program chooses a numbered folder. Leave the terminal open until it prints `Video saved to`.
+
+In **OBS Studio**, add the finished MP4 as one **Media Source**. Its audio is already embedded. Adding the WAV again will double the soundtrack. For a live demonstration, use **Window Capture** on **Undertow | Jade Breath** and capture the Python application's audio once. Check the OBS audio meter before recording.
+
+### Other outputs
+
+| Goal | Command |
+|---|---|
+| Master WAV and event CSV | `python typhoon_music.py --scene 2` |
+| Master, event CSV and four stereo stems | `python typhoon_music.py --scene 2 --stems` |
+| Reuse an existing matching silent film | `python typhoon_music.py --scene 1 --mux "silent_full.mp4"` |
+| Render the current visuals alone | `python land_v2.py --scene 2 --clean --export silent_2.mp4` |
+| Check track coverage and sample frames | `python land_v2.py --scene 1 --check` |
+| Inspect the available options | `python typhoon_music.py --help` |
+
+`--play`, `--video` and `--mux` are mutually exclusive. `--stems` adds files to an offline export. For `--mux`, use the same unedited Jade Breath scene, start time, frame rate and timeline. The program checks duration and frame count, but cannot detect every edit. It copies the video stream and replaces its audio with the new score.
+
+## File guide
+
+The repository preserves two implementations. The **synchronized** work uses the first group. The earlier **silent** study has its own data, clock, maps and settings.
+
+### Synchronized artwork
+
+| File | Responsibility |
+|---|---|
+| [play.py](play.py) | PyCharm entry point. Selects a scene, label visibility and optional map accents, then calls the joint player. |
+| [land_v2.py](land_v2.py) | Builds the scene clock, interpolates tracks, generates terrain from embedded coastline geometry, draws particles and coast effects, and renders silent frames for export. |
+| [cma_typhoons.py](cma_typhoons.py) | Embeds 6,469 records for 158 storms. Parses UTC observations into `TRACKS` and exposes helpers including `at()`, `starts_between()`, `frame()` and `trail()`. |
+| [typhoon_music.py](typhoon_music.py) | Converts measurements into sound controls, synthesizes and mixes voices, writes WAVs and cue sheets, and combines audio with video. |
+| [music_player.py](music_player.py) | Plays 16-bit stereo PCM on Windows, reads the device position, draws the corresponding frame and handles playback controls. |
+| [score_cache.py](score_cache.py) | Optionally checks source and FLAC fingerprints, decodes a matching cached score and validates the WAV format and length. A cache miss falls back to synthesis. |
+| [requirements.txt](requirements.txt) | Minimum package versions shared by the renderers and the score. |
+
+## How the picture and score stay together
+
+1. **Read and split the tracks.** `land_v2.split_tracks()` keeps tropical stages 1–6. A grade 0 or 9 breaks a segment so the program does not draw a connecting path through an excluded stage. The 158 storm IDs produce 159 continuous segments because Dora (2023) has a break.
+2. **Build a shared timeline.** `Clock` merges overlapping active intervals. In scene 1 every active interval advances at the same rate. The program shortens empty gaps, usually to at most 0.18 seconds, with longer allowances at the beginning and end. A `>>` beside the date flags a long skip. Scenes 2–4 each use a constant rate throughout.
+3. **Calculate the storm state.** `Clock.at(seconds)` maps film time to historical days. `Clock.when(day)` maps a historical date back to film time. `Track` preserves observation times and uses shape-preserving cubic interpolation for the visual position, wind and continuous strength. The integer grade label holds the last observation. The sound code samples position and pressure linearly at the same historical times.
+4. **Build the synchronized score.** `compose()` gives each segment its own voice. Each starts at the audio sample corresponding to its scene start. The same film time can contain several voices. Closely spaced storms also leave overlapping tails.
+5. **Play or export.** The live window targets about 30 redraws per second. `WaveClock` reads the Windows audio device position on every draw, with a small rendering-delay estimate. A slow frame can be skipped without shifting all later frames. Offline export uses 48 fps and 48,000 stereo audio frames per second, exactly **1,000 audio frames per video frame**.
+
+### How to read the image
+
+The camera stays fixed. The map compresses horizontal distances east of 135° E to keep the Asian coastline prominent. Each storm starts as dispersed particles that gather into rotating bands. Stronger storms have larger, warmer spirals and a more distinct eye. Seeded particle motion makes revisiting the same instant repeatable.
+
+The sea and land keep different kinds of memory. A track leaves a luminous wake for up to **17 historical days**. A storm centre crossing the land mask starts an expanding ripple. The earliest impact from a given storm counts once per land pixel. Different storms can darken that pixel again. The brown field loses half its intensity every **210 historical days**. Each study rebuilds its own history from its start date.
+
+## Sonification
+
+Sonification means mapping measurements to audible properties. In Undertow, the listener can distinguish the strength of an individual system from the number of systems active at once. A deepening bass follows falling pressure. Several storms create separate pulses, extra rattles and beating between nearby tones.
+
+### From each CMA field to the score
+
+| Field | How the program uses it | What you hear or see |
+|---|---|---|
+| `storm_id` | Groups observations and links each visible track to its data. Also seeds the visual particles. | The same storm keeps a consistent visual identity and can be traced through the cue sheet. |
+| `name` | Supplies the on-screen label and CSV name. | Identifies the storm. It has no direct musical parameter. |
+| `time_utc` | Sets event order, overlap, duration and historical intervals. The first timestamp contributes to the synthesis seed. | Entries, changes and exits align with the animated date. |
+| `lat` | Controls north–south position and contributes 0.184 semitones per degree to a pitch calculation. | The sustained voice tends to rise as the storm moves north. |
+| `lon` | Controls east–west position and stereo pan around 129° E. Initial longitude also sets a pitch offset and timbre. | A westward-moving storm shifts toward the left speaker. Bass stays nearer the centre. |
+| `wind_ms` | Scales wind speed from 13 to 75 m/s. Drives bass level, distortion, pulse rate, grain activity and impact strength. | Stronger wind makes a voice fuller and more abrasive. Its first tropical maximum triggers a heavy accent. |
+| `pressure_hpa` | Converts central pressure from 1,008 down to 890 hPa into increasing depth. | The bass fundamental falls from roughly 65 to 35 Hz. Impact pitch also falls. |
+| `grade` | Uses the observed integer for threshold events and a smoothed value for continuous changes. | Strength changes the cloud colour, radius, rotation, saturation and percussion. Crossing upward into grade 4 triggers a strike. |
+| `stage` | Text equivalent of the numeric grade. | Describes a stage without adding a second musical trigger. |
+| `peak_grade` | Describes the highest grade the storm reached over its lifetime. | Determines the archive's selection criterion. The sounding intensity still follows the current observations. |
+| `international_id`, `china_id`, `end_code`, `source_line` | Preserve identification, termination and source metadata. | No direct sound mapping. |
+
+The CMA stage codes used here are 1 tropical depression, 2 tropical storm, 3 severe tropical storm, 4 typhoon, 5 severe typhoon and 6 super typhoon. The renderer excludes 0 (weak or unknown) and 9 (extratropical). These are CMA codes, separate from the Saffir–Simpson categories.
+
+### Derived controls and musical events
+
+- **Travel speed** comes from the great-circle distance between consecutive observations divided by elapsed historical hours. This is the speed of the centre in km/h. Wind speed describes the circulation in m/s. Either can change independently.
+- **Intensification** uses the positive change in wind over the preceding 24 historical hours. A rapid increase brings the second heartbeat closer to the first and raises the strained upper tone.
+- **Overlap** uses a smoothed count of other active segments. More voices produce faster pulses, denser grains and stronger interference between oscillators. The score adds no year-by-year increase in volume or tempo.
+- **Peak and contact cues** briefly lower the surrounding mix before an impact. The peak is the first occurrence of the highest tropical wind in the complete track. A clip does not invent a new peak at its boundary. Optional coast cues use the same map contacts that generate the visual effects.
+- **Dissipation** stops new pulses and lets existing sound decay. The continuous cloud tail follows historical time with a 17-day limit and a 2.65-second playback envelope. Short reflections can remain after the centre disappears.
+
+For a reproducible example, `controls()` and `voice()` calculate the following values. `clip` limits a number to the range 0–1. `overlap` counts other active segments with softened edges.
+
+```text
+wind  = clip((wind_ms - 13) / 62)
+depth = clip((1008 - pressure_hpa) / 118)
+pace  = clip(speed_kmh / 52)
+rise  = clip((wind_ms - wind_24_hours_earlier) / 29)
+
+bass_hz = 65.4064 × (1 - 0.47 × depth)
+pulse_hz = 0.86 + 1.24 × pace + 0.84 × wind + 0.63 × rise + 0.36 × min(overlap, 2)
+```
+
+At Meranti's 890 hPa observation in scene 2, `depth` reaches 1 and the bass fundamental is about 34.7 Hz. The upper harmonics help that pressure change remain audible on small speakers.
+
+### Mixing and cue sheets
+
+| Stem | Sound | Main settings in `typhoon_music.py` |
+|---|---|---|
+| `cloud` | Pressure bass and sustained, detuned tones | `LOW`, `CLOUD` |
+| `pulse` | Independent double beats | `PULSE` |
+| `grains` | Wind, strained wire tones and short metallic bursts | `AIR` |
+| `impact` | Grade crossings, peak winds and optional map contacts | `IMPACT` |
+
+The four stereo stems share a start time. Use them together in an audio editor, or use the finished master alone. The master applies `DRIVE` and a soft limiter after summing the stems. `PAN_WIDTH` adjusts stereo separation and `MEMORY_DAYS` adjusts the historical decay limit.
+
+The CSV pairs `seconds` in the film with `utc` in the archive. Each row also contains the storm ID, name, event, grade, wind, pressure, location and travel speed. An `entry` or `exit` can be a scene boundary. A storm can cross grade 4 several times. The event list is a production guide rather than a count of distinct storms.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Animation without music | Run `play.py` or use `--play` on Windows. Both `main.py` and `land_v2.py` open silent visualizations on their own. |
+| Files appeared but no player opened | `python typhoon_music.py --scene 2` exports audio. Add `--play` for the joint player or `--video` for a finished movie. |
+| No window yet | Watch the scoring messages in the terminal. Try scene 2 first. Without the optional cache, playback synthesizes the score each time. |
+| Missing `numpy`, `PIL` or `imageio_ffmpeg` | Reinstall `requirements.txt` with the interpreter selected in PyCharm. Pillow supplies `PIL`. |
+| Tk or audio device error | Run `python -m tkinter` to check Tk. Select a working Windows audio output. For systems without a compatible live device, use `--video`. |
+| Video appears uneven on a busy computer | Use the offline MP4 for presentation. Live playback prioritizes synchronization over drawing every frame. |
+| FFmpeg or output error | Confirm that `imageio-ffmpeg` can find its executable and choose an unused `--out` directory. |
+| Packaging fails with `--zip` | The older packaging function expects Windows launchers and `README.txt` absent from this repository. Archive the project folder directly. |
+
+## Data credits and interpretation
+
+The two data modules credit the [China Meteorological Administration tropical cyclone best-track archive](https://tcdata.typhoon.org.cn/) and cite Ying et al. (2014) and Lu et al. (2021). The land geometry derives from Natural Earth's public-domain 1:110m land data via [world-atlas v2](https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json).
+
+The main archive covers **11 calendar years** and selects storms that reached at least CMA grade 4, including storms that never made landfall in China. It retains weaker stages of those systems. The artwork explores the pressure of successive storms and the time available for recovery. The selected records and compressed gaps cannot establish a long-term trend in typhoon frequency.
+
+Cloud size, flame-like ripples, sound intensity and recovery times are artistic choices. The land mask approximates coastal contact. Brown areas represent accumulated visual memory and should not be read as measured ecological damage, fires, economic losses or official landfall reports.
+
