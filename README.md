@@ -163,24 +163,6 @@ The repository preserves two implementations. The **synchronized** work uses the
 | [score_cache.py](score_cache.py) | Optionally checks source and FLAC fingerprints, decodes a matching cached score and validates the WAV format and length. A cache miss falls back to synthesis. |
 | [requirements.txt](requirements.txt) | Minimum package versions shared by the renderers and the score. |
 
-### Earlier silent study
-
-Run `python main.py 2` to explore the earlier coastal view. This version uses only storms that reached grade 6. Scene 1 advances at 12 historical days per second, including calm periods, and lasts about 5 minutes 35 seconds. Its timeline is incompatible with the Undertow audio.
-
-| File | Responsibility |
-|---|---|
-| [main.py](main.py) | Opens the original Tk player, advances its clock and handles scene switching with keys 1–4. |
-| [settings.py](settings.py) | Defines the earlier scene dates, days per second, geographic bounds, particle count and recovery settings. |
-| [art.py](art.py) | Composites the background, impact field, storm trails, rotating cloud textures and time display. Its `Scene.frame()` takes historical days, whereas `land_v2.Scene.frame()` takes playback seconds. |
-| [impact.py](impact.py) | Samples contacts on the land mask at winds of at least 15 m/s. A wave spreads over four historical days, and marks have a 240-day half-life. |
-| [cma_super_typhoons_2015_2025.py](cma_super_typhoons_2015_2025.py) | Embeds 3,409 records for 75 storms that reached CMA grade 6, including their weaker stages. |
-| [terrain.py](terrain.py) | Projects coastline polygons and generates the two textured maps and their masks. Running it rewrites all four PNGs. |
-| [coasts.json](coasts.json) | Eighteen geographic polygon rings used by the earlier terrain generator. |
-| [coast.png](coast.png) and [coast_mask.png](coast_mask.png) | Regional background and grayscale land mask for scenes 2 and 3. |
-| [pacific.png](pacific.png) and [pacific_mask.png](pacific_mask.png) | Wide Pacific background and grayscale land mask for scenes 1 and 4. |
-
-All four PNGs are 1280 × 720. The synchronized renderer builds its own terrain. Changes to these images or `settings.py` affect the earlier study only.
-
 ## How the picture and score stay together
 
 1. **Read and split the tracks.** `land_v2.split_tracks()` keeps tropical stages 1–6. A grade 0 or 9 breaks a segment so the program does not draw a connecting path through an excluded stage. The 158 storm IDs produce 159 continuous segments because Dora (2023) has a break.
